@@ -71,6 +71,24 @@ async function iniciar() {
   try { if (!sessionStorage.getItem("v_" + L.id)) { sessionStorage.setItem("v_" + L.id, "1"); sb.rpc("registrar_visita", { p_loja: L.id }).then(() => {}); } } catch (e) {}
   carregarStats();
   rotaInicial();
+  avisoPagamento();
+}
+function avisoPagamento() {
+  const q = new URLSearchParams(location.search), r = q.get("pago"), cod = q.get("ped"); if (!r) return;
+  history.replaceState(history.state, "", location.pathname + location.hash); // tira o ?pago do endereço
+  let nome = ""; try { nome = sessionStorage.getItem("pag_" + cod) || ""; } catch (e) {}
+  const zapMsg = `Olá! Acabei de pagar pelo catálogo 💳\n🔖 Pedido ${cod}${nome ? `\n🧴 ${nome}` : ""}\nComo fica a entrega/retirada?`;
+  const T = {
+    ok: ["🎉", "Pagamento aprovado!", "A loja já recebeu. Agora é só combinar a entrega ou a retirada."],
+    pendente: ["⏳", "Pagamento em análise", "Assim que o Mercado Pago aprovar, a loja recebe o aviso."],
+    falhou: ["⚠️", "O pagamento não passou", "Você pode tentar de novo ou pedir pelo WhatsApp."]
+  }[r] || null; if (!T) return;
+  $("sheet").dataset.id = "";
+  $("sheet").innerHTML = `<div class="sbody" style="text-align:center;padding-top:26px"><div style="font-size:54px">${T[0]}</div><h2>${T[1]}</h2><p>${T[2]}</p><p style="color:var(--gold);font-weight:600">🔖 Pedido ${esc(cod || "")}</p>
+    ${r !== "falhou" ? `<a class="btn zap" href="${waLink(L.whatsapp, zapMsg)}" target="_blank" rel="noopener" style="margin-top:10px">💬 Combinar entrega no WhatsApp</a>` : ""}
+    <button class="btn ghost" id="fechaPag">Voltar à loja</button></div>`;
+  $("modal").classList.add("on"); $("fechaPag").onclick = () => $("modal").classList.remove("on");
+  if (r === "ok") setTimeout(() => { confete(); vibra([60, 40, 120]); }, 300);
 }
 
 async function carregarStats() {
@@ -286,10 +304,21 @@ function mostraPerfume(id) {
    <div class="preco" style="font-size:24px;margin-bottom:14px">${brl(p.preco)}</div>
    ${p.esgotado
       ? `<button class="btn zap" id="pedir" style="background:linear-gradient(135deg,#e09a3a,#b8892e)">🔔 Me avise quando chegar</button>`
-      : `${fidAtivo() && !meuZap() ? `<label style="font-size:12px;color:var(--mut)">⭐ Quer ganhar selo no cartão fidelidade? Seu WhatsApp (opcional)</label><input id="fidZapP" inputmode="tel" placeholder="97 99999 9999" style="margin-bottom:10px">` : ""}<button class="btn zap" id="pedir">💬 Pedir no WhatsApp</button>`}
+      : `${fidAtivo() && !meuZap() ? `<label style="font-size:12px;color:var(--mut)">⭐ Quer ganhar selo no cartão fidelidade? Seu WhatsApp (opcional)</label><input id="fidZapP" inputmode="tel" placeholder="97 99999 9999" style="margin-bottom:10px">` : ""}${L.mp_pago_on ? `<button class="btn pagar" id="pagarMP">💳 Pagar agora — Pix ou cartão</button><p class="note" style="margin:-4px 0 10px">Pagamento seguro pelo Mercado Pago</p>` : ""}<button class="btn zap" id="pedir">💬 ${L.mp_pago_on ? "Ou pedir no WhatsApp" : "Pedir no WhatsApp"}</button>`}
    <button class="btn ghost" id="fechar">Voltar ao catálogo</button></div>`;
   $("modal").classList.add("on");
   $("fechar").onclick = fechar;
+  if ($("pagarMP")) $("pagarMP").onclick = async () => {
+    const b = $("pagarMP"); b.disabled = true; b.textContent = "Abrindo o pagamento...";
+    try {
+      const campo = $("fidZapP"); if (campo && zapValido(campo.value)) salvaZap(campo.value);
+      const r = await fetch("/.netlify/functions/pagar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ perfume: p.id, zap: meuZap() || null }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.link) throw new Error(j.erro || "Não consegui abrir o pagamento");
+      try { sessionStorage.setItem("pag_" + j.codigo, p.nome); } catch (e) {}
+      location.href = j.link;
+    } catch (e) { toast("⚠️ " + e.message); b.disabled = false; b.textContent = "💳 Pagar agora — Pix ou cartão"; }
+  };
   $("pedir").onclick = async () => {
     const b = $("pedir"); b.disabled = true; b.textContent = "Abrindo o WhatsApp...";
     let texto;

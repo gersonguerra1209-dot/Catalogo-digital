@@ -240,3 +240,6 @@ body.leve #estrelas{display:none}
 .navbar span{flex:1;text-align:center;font-size:13px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 body.comBarra{padding-top:58px}
 body.comBarra #instBarra{top:66px!important}
+
+/* botão de pagar pelo Mercado Pago */
+.btn.pagar{background:linear-gradient(135deg,#2f7bf5,#00b1ea);color:#fff;box-shadow:0 10px 26px -12px #2f7bf5;margin-bottom:8px}

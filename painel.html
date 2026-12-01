@@ -214,6 +214,14 @@
       <label>Foto da frente da loja</label><input type="file" id="fFach" accept="image/*">
       <button class="btn gold" id="fSalvar" style="margin-top:14px">💾 Salvar dados da loja</button>
     </div>
+    <div class="box" id="mpBox" style="border-color:#2f7bf5">
+      <h3>💳 Receber pagamento online (Mercado Pago)</h3>
+      <p style="font-size:13px;color:#d6cbe6;line-height:1.5">O cliente paga <b>dentro do catálogo</b>, com Pix ou cartão. O dinheiro cai <b>direto na conta Mercado Pago que for conectada</b>, e o pedido fica <b>💳 Pago</b> sozinho.</p>
+      <div id="mpStatus" style="margin:10px 0;font-size:14px"></div>
+      <button class="btn" id="mpConectar" type="button" style="background:linear-gradient(135deg,#2f7bf5,#00b1ea);color:#fff">💳 Conectar meu Mercado Pago</button>
+      <button class="btn ghost" id="mpDesconectar" type="button" style="display:none">Desconectar</button>
+      <p class="note">⚠️ Conecte com a conta da <b>dona da loja</b>. Quem cuida do painel (uma secretária, por exemplo) continua usando o painel normalmente, e o dinheiro vai sempre para a conta conectada.</p>
+    </div>
     <div class="box">
       <h3>📍 Localização da loja no mapa</h3>
       <p style="font-size:12px;color:#d6cbe6;line-height:1.5">Funciona mesmo se a loja não aparece no Google Maps ou se você vende em casa. <b>Toque no mapa</b> no lugar exato da loja, ou use o botão abaixo <b>estando na loja</b>.</p>
@@ -338,7 +346,34 @@ function mostra(v) {
   document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.dataset.v === v));
   window.scrollTo(0, 0);
 }
-function carregaAba(v) { if (v === "ped") { carregaPedidos(); carregaFid(); } if (v === "ini") carregaStats(); if (v === "pro") carregaCupons(); }
+// ===== Mercado Pago da loja =====
+function mostraMP() {
+  const on = !!L.mp_pago_on;
+  $("mpStatus").innerHTML = on ? `<span style="color:#5dfc9a;font-weight:600">✅ Conectado.</span> Seus clientes já veem o botão <b>"💳 Pagar agora"</b>.` : `<span style="color:var(--mut)">⚪ Não conectado. Hoje o cliente só pede pelo WhatsApp.</span>`;
+  $("mpConectar").style.display = on ? "none" : ""; $("mpDesconectar").style.display = on ? "" : "none";
+}
+async function chamaMP(corpo) {
+  const { data } = await sb.auth.getSession();
+  const r = await fetch("/.netlify/functions/mp-conectar", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + data.session.access_token }, body: JSON.stringify(corpo) });
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.erro || "Não consegui falar com o Mercado Pago"); return j;
+}
+$("mpConectar").onclick = async () => {
+  const b = $("mpConectar"); b.disabled = true; b.textContent = "Abrindo o Mercado Pago...";
+  try { const j = await chamaMP({}); location.href = j.link; }
+  catch (e) { toast("⚠️ " + e.message); b.disabled = false; b.textContent = "💳 Conectar meu Mercado Pago"; }
+};
+$("mpDesconectar").onclick = async () => {
+  if (!confirm("Desconectar o Mercado Pago? Os clientes voltam a pedir só pelo WhatsApp.")) return;
+  try { await chamaMP({ acao: "desconectar" }); L.mp_pago_on = false; mostraMP(); toast("Mercado Pago desconectado"); } catch (e) { toast("⚠️ " + e.message); }
+};
+(function () {
+  const r = new URLSearchParams(location.search).get("mp"); if (!r) return;
+  const msg = { ok: "✅ Mercado Pago conectado! Os clientes já podem pagar pelo catálogo.", cancelado: "Conexão cancelada.", expirado: "⚠️ O tempo acabou. Toque em Conectar de novo.", erro: "⚠️ O Mercado Pago não confirmou. Tente de novo." }[r];
+  setTimeout(() => msg && toast(msg, 4500), 1500);
+  history.replaceState(history.state, "", location.pathname + location.hash);
+})();
+
+function carregaAba(v) { if (v === "loj") mostraMP(); if (v === "ped") { carregaPedidos(); carregaFid(); } if (v === "ini") carregaStats(); if (v === "pro") carregaCupons(); }
 document.querySelectorAll(".tab").forEach(t => t.onclick = () => vaiPara(t.dataset.v));
 
 // ===== Navegação com o botão voltar do celular (painel) =====
@@ -957,7 +992,7 @@ async function carregaPedidos() {
   $("pedidos").innerHTML = D.length ? D.map(o => {
     const p = P.find(x => x.id === o.perfume_id);
     return `<div class="ord"><div class="mini" style="background:${TEMAS[(p || {}).tipo || "doce"].bg}">${p && p.foto_url ? `<img src="${esc(p.foto_url)}" alt="">` : "🧴"}</div>
-    <div style="flex:1;min-width:0"><b>${esc(o.perfume_nome)}</b><br>${o.cliente_zap ? `<span style="color:var(--gold)">⭐ ${zapBonito(o.cliente_zap)}</span><br>` : ""}<span>${esc(o.codigo)} • ${new Date(o.criado_em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</span></div>
+    <div style="flex:1;min-width:0"><b>${esc(o.perfume_nome)}</b>${o.pago ? ` <span style="background:#1d4ed8;color:#fff;border-radius:20px;padding:2px 8px;font-size:11px">💳 Pago online</span>` : ""}<br>${o.cliente_zap ? `<span style="color:var(--gold)">⭐ ${zapBonito(o.cliente_zap)}</span><br>` : ""}<span>${esc(o.codigo)} • ${new Date(o.criado_em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</span></div>
     <div style="text-align:right"><b class="preco" style="font-size:13px">${brl(o.preco)}</b><br>
     ${o.status === "novo" ? `<button class="mk" data-id="${o.id}" data-s="vendido">✅ Vendeu</button> <button class="mk n" data-id="${o.id}" data-s="perdido">✖</button>` : o.status === "vendido" ? `<span style="color:#5dfc9a">✅ Vendido</span> <button class="mk n" data-id="${o.id}" data-s="novo">↩</button>` : `<span>✖ Não fechou</span> <button class="mk n" data-id="${o.id}" data-s="novo">↩</button>`}</div></div>`;
   }).join("") : `<p class="note" style="font-size:13px">Ainda sem pedidos. Divulgue o link da loja! 🚀</p>`;
@@ -1118,6 +1153,7 @@ $("geoTirar").onclick = async () => {
   L.lat = L.lng = null; GEO = null; if (PINO) { MAPA.removeLayer(PINO); PINO = null; } geoTxt(); toast("Marcação retirada");
 };
 function preencheLoja() {
+  mostraMP();
   $("fSpot").value = L.spotify_url || ""; $("musAtual").textContent = nomeMus(L.musica_url);
   $("fNome").value = L.nome; $("fZap").value = fmtZap(L.whatsapp); $("fTitulo").value = L.titulo; $("fEnd").value = L.endereco;
   $("fMaps").value = L.maps_url; $("fHor").value = L.horario; $("fAbre").value = L.hora_abre; $("fFecha").value = L.hora_fecha;
