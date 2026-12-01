@@ -31,6 +31,7 @@ window.SB_PUBLICO = true;
   <div class="centro" id="carregando"><div style="font-size:40px">✦</div><div style="color:var(--mut)">Abrindo a vitrine...</div></div>
 </div>
 <div class="modal" id="modal"><div class="sheet" id="sheet"></div></div>
+<div class="navbar" id="navbar"><button type="button" id="navVoltar">← Voltar</button><span id="navTit"></span><button type="button" id="navInicio">🏠 Início</button></div>
 
 <script>
 const CORES2 = ["#1fae5b","#e0457f","#2fb3c9","#e09a3a","#5a2fd6","#b03a6e","#8a5428","#2b9fb5"];
@@ -69,7 +70,7 @@ async function iniciar() {
   montar();
   try { if (!sessionStorage.getItem("v_" + L.id)) { sessionStorage.setItem("v_" + L.id, "1"); sb.rpc("registrar_visita", { p_loja: L.id }).then(() => {}); } } catch (e) {}
   carregarStats();
-  const h = location.hash.match(/^#p-(.+)$/); if (h && P.find(p => p.id === h[1])) abrir(h[1]);
+  rotaInicial();
 }
 
 async function carregarStats() {
@@ -162,7 +163,7 @@ function montar() {
   };
   const temPremio = (L.premios_on && (L.premios || []).length >= 2) || (L.fid_on && (L.fid_brinde || "").trim()) || P.filter(p => p.na_roleta && !p.esgotado).length >= 2;
   if (!temPremio) $("ganhar").style.display = "none";
-  $("irLoja").onclick = () => { irPara("per"); setTimeout(() => $("loja").scrollIntoView({ behavior: "smooth" }), 50); };
+  $("irLoja").onclick = () => { irPara("per"); setTimeout(() => $("loja").scrollIntoView({ behavior: "smooth" }), 400); };
   $("modal").onclick = e => { if (e.target.id === "modal") fechar(); };
   $("girar").onclick = girar1; $("girar2").onclick = girar2;
   stories(); chips(); grid(); destaque(); roda1(); roda2(); cd(); setInterval(cd, 1000); musica(); preparaInstalar(); cartaoFid();
@@ -180,11 +181,62 @@ function blocoLoja() {
     </div></div>`;
 }
 
-function irPara(v) {
+// ===== Navegação com o botão voltar do celular =====
+// Cada tela tem seu endereço: (nada) = capa/roleta • #catalogo = catálogo • #p-ID = perfume aberto.
+// Cada mudança entra no histórico, então o "voltar" do celular volta UMA tela por vez.
+const prof = () => (history.state && history.state.d) || 0;
+function mostraTela(v) {
   document.querySelectorAll(".tab").forEach(x => x.classList.toggle("on", x.dataset.v === v));
   document.querySelectorAll("section.panel").forEach(s => s.classList.toggle("on", s.id === v));
-  window.scrollTo(0, 0);
 }
+function telaDoEndereco() {
+  const h = location.hash;
+  if (/^#p-/.test(h)) return { v: "cat", p: h.slice(3) };
+  if (h === "#catalogo") return { v: "cat" };
+  return { v: "per" };
+}
+function aplicaEndereco() {
+  const t = telaDoEndereco();
+  const mudouTela = !document.getElementById(t.v).classList.contains("on");
+  mostraTela(t.v);
+  if (t.p && P.find(p => p.id === t.p)) mostraPerfume(t.p);
+  else $("modal").classList.remove("on");
+  if (mudouTela) window.scrollTo(0, 0);
+  barraVoltar();
+}
+function navega(hash) {
+  if (location.hash === hash || (!hash && !location.hash)) return aplicaEndereco();
+  history.pushState({ d: prof() + 1 }, "", hash || location.pathname + location.search);
+  aplicaEndereco();
+}
+function voltar() {
+  if (prof() > 0) history.back();                     // volta uma tela, como o botão do celular
+  else { const t = telaDoEndereco(); history.replaceState({ d: 0 }, "", t.p ? "#catalogo" : location.pathname + location.search); aplicaEndereco(); }
+}
+function inicio() {
+  if (prof() > 0) history.go(-prof());                // volta direto para a capa, sem empilhar telas
+  else { history.replaceState({ d: 0 }, "", location.pathname + location.search); aplicaEndereco(); window.scrollTo(0, 0); }
+}
+function rotaInicial() {
+  const t = telaDoEndereco(), base = location.pathname + location.search;
+  // link direto: monta o caminho por baixo, para o "voltar" levar ao catálogo e depois à capa (sem fechar o app)
+  if (t.v === "cat") {
+    history.replaceState({ d: 0 }, "", base);
+    history.pushState({ d: 1 }, "", "#catalogo");
+    if (t.p) history.pushState({ d: 2 }, "", "#p-" + t.p);
+  } else history.replaceState({ d: 0 }, "", base);
+  aplicaEndereco();
+}
+function barraVoltar() {
+  const t = telaDoEndereco(), dentro = t.v !== "per" || $("modal").classList.contains("on");
+  $("navbar").classList.toggle("on", dentro);
+  document.body.classList.toggle("comBarra", dentro);
+  $("navTit").textContent = t.p ? "Perfume" : "Catálogo";
+}
+addEventListener("popstate", () => { if (L) aplicaEndereco(); });
+$("navVoltar").onclick = voltar;
+$("navInicio").onclick = inicio;
+function irPara(v) { if (v === "cat") navega("#catalogo"); else inicio(); }
 
 const disponiveis = () => P.filter(p => !p.esgotado);
 function top1() { const d = disponiveis(); if (!d.length) return null; return d.reduce((a, b) => (b.vendidos * 5 + b.cliques) > (a.vendidos * 5 + a.cliques) ? b : a); }
@@ -219,7 +271,14 @@ function destaque() {
 function linkPerfume(p) { return `${location.origin}/p/${p.id}`; }
 
 function abrir(id) {
+  if (!P.find(x => x.id === id)) return;
+  if (telaDoEndereco().v !== "cat") { history.pushState({ d: prof() + 1 }, "", "#catalogo"); } // destaque da capa: voltar cai no catálogo
+  navega("#p-" + id);
+}
+function mostraPerfume(id) {
   const p = P.find(x => x.id === id); if (!p) return;
+  if ($("modal").classList.contains("on") && $("sheet").dataset.id === id) return;
+  $("sheet").dataset.id = id;
   const T = TEMAS[p.tipo];
   sb.rpc("abrir_perfume", { p_perfume: p.id }).then(() => {});
   $("sheet").innerHTML = `<div class="scene" style="background:${T.bg}">${visual(p)}</div>
@@ -230,7 +289,6 @@ function abrir(id) {
       : `${fidAtivo() && !meuZap() ? `<label style="font-size:12px;color:var(--mut)">⭐ Quer ganhar selo no cartão fidelidade? Seu WhatsApp (opcional)</label><input id="fidZapP" inputmode="tel" placeholder="97 99999 9999" style="margin-bottom:10px">` : ""}<button class="btn zap" id="pedir">💬 Pedir no WhatsApp</button>`}
    <button class="btn ghost" id="fechar">Voltar ao catálogo</button></div>`;
   $("modal").classList.add("on");
-  history.replaceState(null, "", "#p-" + p.id);
   $("fechar").onclick = fechar;
   $("pedir").onclick = async () => {
     const b = $("pedir"); b.disabled = true; b.textContent = "Abrindo o WhatsApp...";
@@ -248,7 +306,7 @@ function abrir(id) {
     setTimeout(() => { b.disabled = false; b.textContent = p.esgotado ? "🔔 Me avise quando chegar" : "💬 Pedir no WhatsApp"; }, 3000);
   };
 }
-function fechar() { $("modal").classList.remove("on"); history.replaceState(null, "", location.pathname + location.search); }
+function fechar() { if (telaDoEndereco().p) voltar(); else $("modal").classList.remove("on"); }
 
 // Roleta do perfume
 function roda1() {

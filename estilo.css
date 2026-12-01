@@ -231,3 +231,12 @@ body.leve .c3d{backdrop-filter:none;-webkit-backdrop-filter:none;background:#1a1
 body.leve #estrelas{display:none}
 @media (prefers-reduced-motion:reduce){.c3d.foco,.pr3,.c3d.alerta::after{animation:none}}
 
+
+/* ===== Barra "← Voltar / 🏠 Início" (telas internas) ===== */
+.navbar{position:fixed;top:0;left:0;right:0;z-index:60;display:none;align-items:center;gap:8px;padding:10px 12px calc(10px);padding-top:max(10px,env(safe-area-inset-top));background:rgba(11,7,16,.92);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid rgba(243,201,107,.25)}
+.navbar.on{display:flex}
+.navbar button{border:1px solid rgba(243,201,107,.45);background:rgba(255,255,255,.05);color:#fff;font-family:inherit;font-size:14px;font-weight:600;padding:9px 14px;border-radius:30px;cursor:pointer}
+.navbar button:first-child{color:var(--gold)}
+.navbar span{flex:1;text-align:center;font-size:13px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.comBarra{padding-top:58px}
+body.comBarra #instBarra{top:66px!important}

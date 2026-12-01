@@ -238,6 +238,7 @@
 </div>
 
 <!-- Formulário de perfume -->
+<div class="navbar" id="navbar"><button type="button" id="navVoltar">← Voltar</button><span id="navTit"></span><button type="button" id="navInicio">🏠 Início</button></div>
 <div class="modal" id="modal"><div class="sheet"><div class="sbody">
   <h2 id="pfTit">Novo perfume</h2>
   <label>Foto do perfume</label><input type="file" id="pfFoto" accept="image/*">
@@ -337,7 +338,56 @@ function mostra(v) {
   document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.dataset.v === v));
   window.scrollTo(0, 0);
 }
-document.querySelectorAll(".tab").forEach(t => t.onclick = () => { mostra(t.dataset.v); if (t.dataset.v === "ped") { carregaPedidos(); carregaFid(); } if (t.dataset.v === "ini") carregaStats(); if (t.dataset.v === "pro") carregaCupons(); });
+function carregaAba(v) { if (v === "ped") { carregaPedidos(); carregaFid(); } if (v === "ini") carregaStats(); if (v === "pro") carregaCupons(); }
+document.querySelectorAll(".tab").forEach(t => t.onclick = () => vaiPara(t.dataset.v));
+
+// ===== Navegação com o botão voltar do celular (painel) =====
+// (nada) = Início • #per #ped #pro #loj = abas • #perfume = formulário • #conteudo = Estúdio
+const ABAS = ["per", "ped", "pro", "loj"], NOMES = { per: "Perfumes", ped: "Pedidos", pro: "Promoções", loj: "Minha loja", perfume: "Perfume", conteudo: "Estúdio de Conteúdo" };
+const profP = () => (history.state && history.state.d) || 0;
+const hashP = () => location.hash.slice(1);
+const modalAberto = () => $("modal").classList.contains("on") || $("stModal").classList.contains("on");
+function vaiPara(v) {
+  if (v === "ini") return inicioP();
+  if (hashP() === v) return aplicaP();
+  history.pushState({ d: profP() + 1 }, "", "#" + v); aplicaP();
+}
+function abreModalP(nome) { if (hashP() !== nome) history.pushState({ d: profP() + 1 }, "", "#" + nome); barraP(); }
+function fechaModalP() { if (hashP() === "perfume" || hashP() === "conteudo") history.back(); else { $("modal").classList.remove("on"); $("stModal").classList.remove("on"); barraP(); } }
+function voltarP() { if (profP() > 0) history.back(); else inicioP(); }
+function inicioP() {
+  if (profP() > 0) return history.go(-profP());
+  history.replaceState({ d: 0 }, "", location.pathname + location.search); aplicaP();
+}
+function aplicaP() {
+  if (!L) return;
+  const h = hashP();
+  if (h !== "perfume") $("modal").classList.remove("on");
+  if (h !== "conteudo") $("stModal").classList.remove("on");
+  if (h === "perfume" || h === "conteudo") {
+    // avançou de novo para um formulário que já foi fechado: volta para a aba de baixo
+    if (!modalAberto()) { history.replaceState(history.state, "", location.pathname + location.search + "#per"); return aplicaP(); }
+    return barraP();
+  }
+  const v = ABAS.includes(h) ? h : "ini";
+  const mudou = !$(v).classList.contains("on");
+  if (mudou) { mostra(v); carregaAba(v); } // fechar um formulário não perde a posição da lista
+  barraP();
+}
+function barraP() {
+  const h = hashP(), dentro = !!L && (ABAS.includes(h) || modalAberto());
+  $("navbar").classList.toggle("on", dentro); document.body.classList.toggle("comBarra", dentro);
+  $("navTit").textContent = NOMES[modalAberto() ? ($("stModal").classList.contains("on") ? "conteudo" : "perfume") : h] || "";
+}
+function rotaInicialP() {
+  const h = hashP(), base = location.pathname + location.search;
+  history.replaceState({ d: 0 }, "", base);
+  if (ABAS.includes(h)) history.pushState({ d: 1 }, "", "#" + h);   // link direto para uma aba: o voltar cai no Início
+  aplicaP();
+}
+addEventListener("popstate", aplicaP);
+$("navVoltar").onclick = voltarP;
+$("navInicio").onclick = inicioP;
 
 // ===== Autenticação =====
 let modoCriar = false;
@@ -390,7 +440,7 @@ async function entrar() {
   L = lojas[0];
   $("linkMestre").style.display = ADMIN ? "" : "none";
   $("topNome").textContent = "✦ " + L.nome;
-  mostra("ini"); preencheInicio(); preencheLoja(); preenchePromo(); carregaPerfumes(); carregaStats();
+  mostra("ini"); preencheInicio(); preencheLoja(); preenchePromo(); carregaPerfumes(); carregaStats(); rotaInicialP();
 }
 
 $("atBtn").onclick = async () => {
@@ -508,8 +558,7 @@ $("pGeral").onclick = () => { P3_GERAL = !P3_GERAL; posiciona(); };
 $("orbita").onclick = e => {
   const c = e.target.closest(".c3d"); if (!c) return;
   if (P3_GERAL || +c.dataset.i !== P3) { P3_GERAL = false; P3 = +c.dataset.i; posiciona(); return; }
-  const go = c.dataset.go; mostra(go);
-  if (go === "ped") { carregaPedidos(); carregaFid(); } if (go === "pro") carregaCupons();
+  vaiPara(c.dataset.go);
 };
 (function () { // deslizar o dedo para girar
   let x0 = null; const o = $("orbita");
@@ -587,10 +636,11 @@ function abrirForm(p) {
   $("pfNome").value = p ? p.nome : ""; $("pfPreco").value = p ? p.preco : ""; $("pfTipo").value = p ? p.tipo : "doce";
   $("pfDesc").value = p ? p.descricao : ""; $("pfNovo").checked = p ? p.novo : true; $("pfRoleta").checked = p ? p.na_roleta : true;
   if (p && p.foto_url) { $("pfAtual").src = p.foto_url; $("pfAtual").style.display = ""; } else $("pfAtual").style.display = "none";
-  $("modal").classList.add("on");
+  $("modal").classList.add("on"); abreModalP("perfume");
 }
 $("novoPerf").onclick = () => abrirForm(null);
-$("pfCancelar").onclick = () => $("modal").classList.remove("on");
+$("pfCancelar").onclick = fechaModalP;
+$("modal").addEventListener("click", e => { if (e.target.id === "modal") fechaModalP(); });
 $("pfFoto").onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
   try { fotoIm = await carregaImagem(f); $("pfAtual").style.display = "none"; desenhaPrev(); } catch (err) { toast("⚠️ " + err.message); }
@@ -786,7 +836,7 @@ function abrirEstudio(p) {
   $("dnPersona").value = D.persona; $("dnPaleta").value = D.paleta; $("dnCenas").value = D.cenas.join("\n"); $("dnFrase").value = D.frase; $("dnNotas").value = D.notas;
   $("stFreq").value = String(freq());
   desenhaPecas(); escolhePeca(SK);
-  $("stModal").classList.add("on");
+  $("stModal").classList.add("on"); abreModalP("conteudo");
 }
 function desenhaPecas() {
   const n = SP.conteudo_n || 0, serie = Math.floor(n / PECAS.length) + 1, prox = n % PECAS.length;
@@ -834,8 +884,8 @@ $("stFreq").onchange = async () => {
   if (error) return toast("⚠️ " + error.message);
   L.conteudo_freq = v; desenhaPecas(); conteudoHoje(); toast("🗓️ Ritmo salvo");
 };
-$("stFechar").onclick = () => $("stModal").classList.remove("on");
-$("stModal").onclick = e => { if (e.target.id === "stModal") $("stModal").classList.remove("on"); };
+$("stFechar").onclick = fechaModalP;
+$("stModal").onclick = e => { if (e.target.id === "stModal") fechaModalP(); };
 $("stBusca").onclick = () => {
   let c = $("stCod").value.trim().toUpperCase().replace(/\s/g, ""); if (/^\d+$/.test(c)) c = "P-" + c.padStart(3, "0"); if (/^P\d+$/.test(c)) c = "P-" + c.slice(1).padStart(3, "0");
   const p = P.find(x => (x.codigo || "").toUpperCase() === c);
@@ -895,7 +945,7 @@ $("pfSalvar").onclick = async () => {
     const r = editId ? await sb.from("perfumes").update(dados).eq("id", editId) : await sb.from("perfumes").insert({ ...dados, loja_id: L.id });
     if (r.error) throw r.error;
     if (antiga) apagaFoto(antiga);
-    $("modal").classList.remove("on"); toast("✨ Perfume salvo! Já está no catálogo."); carregaPerfumes();
+    fechaModalP(); toast("✨ Perfume salvo! Já está no catálogo."); carregaPerfumes();
   } catch (err) { toast("⚠️ " + (err.message || "Erro ao salvar")); }
   b.disabled = false; b.textContent = "✨ Salvar perfume";
 };
